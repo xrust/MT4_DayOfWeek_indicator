@@ -18,6 +18,8 @@ The strips follow the scroll, the zoom and the price scale; only the visible par
 | `MondayColor` ... `FridayColor` | A color for each weekday. |
 | `ShowLabels` | Show the day names above the strips (not drawn when the chart shows more than 45 days). |
 | `LabelSize` | Label font size. |
+| `ShowHours` | On timeframes below H1, draw a vertical line at each full hour, as high as the strip, with the hour number above it (on a small scale only every 2nd, 4th, 6th or 12th hour; the midnight has no number while the day names are shown). |
+| `HourColor` | Color of the hour lines (white by default). |
 | `HeightPct` | Strip height, % of the visible price range (0 - 50). |
 
 ## Notes

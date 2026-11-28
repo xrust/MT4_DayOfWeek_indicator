@@ -13,13 +13,18 @@
 //|  drawn when the chart shows more than 45 days. Only the visible  |
 //|  part of the history is drawn; the rectangles follow the scroll, |
 //|  the zoom and the price scale.                                   |
+//|  ShowHours - on the timeframes below H1 a vertical line at each  |
+//|  full hour, as high as the strip, HourColor (white), and its     |
+//|  number (the hour) above it; on a small scale every 2nd, 4th,    |
+//|  6th or 12th hour only. The midnight has no number when the day  |
+//|  names are shown (the name marks it).                            |
 //|  The time axis has no gaps for the bars that do not exist, so on |
 //|  a symbol that does not trade at the weekend (forex) there is    |
 //|  nothing to fill on Saturday and Sunday (the weekdays are drawn).|
 //+------------------------------------------------------------------+
 #property copyright "Copyright © 2026, Rustamzhan Salidzhanov Aka foreXrust"
 #property link      "https://mt-remote.app/"
-#property version   "1.002"
+#property version   "1.004"
 #property strict
 #property indicator_chart_window
 
@@ -32,10 +37,13 @@ input color  ThursdayColor  = C'150,100,0';   // Thursday: color
 input color  FridayColor    = C'150,40,50';   // Friday: color
 input bool   ShowLabels   = true;             // Labels: show the day names
 input int    LabelSize    = 8;                // Labels: font size
+input bool   ShowHours    = true;             // Hours: show the lines on the timeframes below H1
+input color  HourColor    = clrWhite;         // Hours: line color
 input double HeightPct    = 2.0;              // Height, % of the chart
 
 #define PREFIX     "TZP_WE_"
 #define MAX_LABEL_DAYS 45                     // more days on the screen - no labels
+#define MAX_HOUR_LINES 500                    // more hours on the screen - no hour lines
 
 datetime KeyL = 0, KeyR = 0;                  // the drawn state: the visible times, the price range
 double   KeyMin = 0, KeyMax = 0;
@@ -150,13 +158,58 @@ void Draw()
       else
          ObjectMove(0, lbl, 0, d + 600, top);
    }
-   //--- the ones that went out of the screen are deleted
+   //--- the hours (below H1): a vertical line of the strip height at each full hour
+   bool hours = ShowHours && Period() < PERIOD_H1 && (tr - tl) <= (datetime)MAX_HOUR_LINES * 3600;
+   int  hstep = 1;                                  // a number over every hstep-th hour: the labels must not touch
+   if(hours)
+   {
+      double pxHour = (double)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS) / MathMax(vis, 1) * 3600.0 / PeriodSeconds();
+      int    steps[5] = {1, 2, 4, 6, 12};
+      for(int q = 0; q < 5; q++) { hstep = steps[q]; if(pxHour * hstep >= LabelSize * 3 + 8) break; }
+   }
+   if(hours)
+      for(datetime h = tl - tl % 3600; h <= tr; h += 3600)
+      {
+         string hn = PREFIX + "H" + IntegerToString((long)h), hl = PREFIX + "N" + IntegerToString((long)h);
+         if(ObjectFind(0, hn) < 0)
+         {
+            ObjectCreate(0, hn, OBJ_TREND, 0, h, pmin, h, top);
+            ObjectSetInteger(0, hn, OBJPROP_COLOR, HourColor);
+            ObjectSetInteger(0, hn, OBJPROP_WIDTH, 1);
+            ObjectSetInteger(0, hn, OBJPROP_RAY, false);
+            ObjectSetInteger(0, hn, OBJPROP_BACK, true);
+            ObjectSetInteger(0, hn, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, hn, OBJPROP_HIDDEN, true);
+         }
+         else
+         {
+            ObjectMove(0, hn, 0, h, pmin);
+            ObjectMove(0, hn, 1, h, top);
+         }
+         int hh = TimeHour(h);
+         if(hh % hstep != 0 || (hh == 0 && labels)) { ObjectDelete(0, hl); continue; }   // not this hour (the midnight has the day name)
+         if(ObjectFind(0, hl) < 0)
+         {
+            ObjectCreate(0, hl, OBJ_TEXT, 0, h, top);
+            ObjectSetString(0, hl, OBJPROP_TEXT, IntegerToString(hh));
+            ObjectSetInteger(0, hl, OBJPROP_COLOR, HourColor);
+            ObjectSetInteger(0, hl, OBJPROP_FONTSIZE, LabelSize);
+            ObjectSetInteger(0, hl, OBJPROP_ANCHOR, ANCHOR_LOWER);
+            ObjectSetInteger(0, hl, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, hl, OBJPROP_HIDDEN, true);
+         }
+         else
+            ObjectMove(0, hl, 0, h, top);
+      }
+   //--- the ones that went out of the screen are deleted (and the hour lines, if they are off)
    for(int k = ObjectsTotal() - 1; k >= 0; k--)
    {
       string nm = ObjectName(k);
       if(StringFind(nm, PREFIX) != 0) continue;
-      datetime w = (datetime)StringToInteger(StringSubstr(nm, StringLen(PREFIX) + 1));   // after "R" / "L"
-      if(w + 86400 < tl || w > tr) ObjectDelete(0, nm);
+      string   kind = StringSubstr(nm, StringLen(PREFIX), 1);
+      bool     isHour = (kind == "H" || kind == "N");
+      datetime w = (datetime)StringToInteger(StringSubstr(nm, StringLen(PREFIX) + 1));   // after "R" / "L" / "H" / "N"
+      if(isHour ? (!hours || w + 3600 < tl || w > tr) : (w + 86400 < tl || w > tr)) ObjectDelete(0, nm);
    }
    ChartRedraw();
 }
